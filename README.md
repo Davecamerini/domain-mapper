@@ -1,2 +1,210 @@
-# domain-mapper
-CLI tool to get info on domains: list common subdomains, common urls, open ports, etcetera
+# Domain Mapper - Comprehensive Pentesting Tool
+
+A powerful domain mapping and reconnaissance tool that performs comprehensive analysis of a target domain with verbose output and progress bars.
+
+## Features
+
+### Mode 1: Domain Mapper
+- **DNS Enumeration**: Queries all common DNS record types (A, AAAA, MX, TXT, NS, CNAME, SOA, SRV)
+- **Subdomain Enumeration**: Discovers subdomains using an extensive wordlist
+- **Port Scanning**: Scans common ports with service detection
+- **SSL/TLS Analysis**: Analyzes SSL certificates including expiration dates
+- **HTTP Headers Analysis**: Examines HTTP headers and security configurations
+- **Technology Stack Detection**: Identifies CMS, frameworks, WAF, CDN, and server technologies
+- **WHOIS Information**: Retrieves domain registration details
+- **Security Headers Check**: Verifies presence of security headers
+
+### Mode 2: URL Scanner
+- **Directory/File Enumeration**: Scans for accessible directories and files
+- **Common Path Discovery**: Checks for admin panels, API endpoints, config files, and more
+- **Status Code Analysis**: Identifies accessible URLs with status codes (200, 3xx, 401, 403)
+- **Content Analysis**: Reports content length and type for each accessible URL
+
+### General Features
+- **Interactive Menu**: Choose between Domain Mapper or URL Scanner at startup
+- **Verbose Output**: Detailed progress bars and status messages
+- **JSON Export**: Save results to JSON file for further analysis
+
+## Installation
+
+1. Clone or download this repository
+2. Install required dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+## Usage
+
+### Interactive Mode (Menu)
+
+When you run the tool, you'll see a menu to choose between:
+
+1. **Domain Mapper** - Comprehensive domain reconnaissance
+2. **URL Scanner** - Scan for accessible URLs in the root domain
+
+```bash
+python domain_mapper.py example.com
+```
+
+### Direct Mode Selection
+
+Skip the menu by specifying a mode:
+
+```bash
+# Run Domain Mapper directly
+python domain_mapper.py example.com --mode 1
+
+# Run URL Scanner directly
+python domain_mapper.py example.com --mode 2
+```
+
+### Save Results to File
+
+```bash
+python domain_mapper.py example.com -o results.md
+```
+
+Results are saved as Markdown (.md) format. If you don't specify the extension, `.md` will be added automatically.
+
+### Adjust Thread Count
+
+```bash
+python domain_mapper.py example.com -t 100
+```
+
+### Quiet Mode (Less Verbose)
+
+```bash
+python domain_mapper.py example.com -q
+```
+
+### Command Line Options
+
+```
+positional arguments:
+  domain                Target domain to map (optional if using menu)
+
+optional arguments:
+  -h, --help            show this help message and exit
+  -o OUTPUT, --output OUTPUT
+                        Output Markdown file for results (.md)
+  -t THREADS, --threads THREADS
+                        Number of threads for scanning (default: 50)
+  -q, --quiet           Disable verbose output
+  -m MODE, --mode MODE  Mode: 1=Domain Mapper, 2=URL Scanner (skips menu)
+```
+
+## Output
+
+The tool provides:
+
+1. **Real-time Progress**: Progress bars for all scanning operations
+2. **Color-coded Messages**: 
+   - ✓ Green for successful findings
+   - ℹ Blue for informational messages
+   - ✗ Red for errors
+3. **Summary Table**: Overview of all findings
+4. **Human-Readable Output**: Formatted text output when no file is specified
+5. **Markdown Export**: Save results to Markdown (.md) file for documentation
+
+## Example Output
+
+### Menu Selection
+
+```
+╭─────────────────────────────────────────╮
+│ Domain Mapper - Pentesting Tool         │
+│ Target Domain: example.com              │
+╰─────────────────────────────────────────╯
+
+Select an option:
+  1 - Run Domain Mapper (DNS, Subdomains, Ports, SSL, etc.)
+  2 - Scan for Accessible URLs in Root Domain
+  3 - Exit
+
+Enter your choice (1-3):
+```
+
+### Domain Mapper Output
+
+```
+╭─────────────────────────────────────────╮
+│ Domain Mapper                           │
+│ Target: example.com                     │
+│ Threads: 50                             │
+│ Verbose: True                           │
+╰─────────────────────────────────────────╯
+
+DNS Enumeration
+✓ Found 1 A record(s)
+✓ Found 2 MX record(s)
+✓ Found 1 TXT record(s)
+...
+
+Subdomain Enumeration
+Enumerating subdomains: 100%|████████| 100/100
+✓ Found subdomain: www.example.com
+✓ Found subdomain: mail.example.com
+...
+
+Port Scanning: example.com
+Scanning ports: 100%|████████| 25/25
+✓ Port 80 is open (HTTP)
+✓ Port 443 is open (HTTPS)
+...
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Domain Mapping Summary                  ┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ Domain              │ example.com       ┃
+┃ Subdomains Found    │ 5                 ┃
+┃ IP Addresses        │ 2                 ┃
+┃ Open Ports          │ 3                 ┃
+┃ Errors              │ 0                 ┃
+┃ Scan Duration       │ 45.23 seconds     ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+### URL Scanner Output
+
+```
+╭─────────────────────────────────────────╮
+│ URL Scanner                             │
+│ Target: example.com                     │
+│ Paths to check: 100                     │
+│ Threads: 50                             │
+│ Verbose: True                           │
+╰─────────────────────────────────────────╯
+
+Scanning for Accessible URLs
+✓ https://example.com/robots.txt - Status: 200 (1234 bytes)
+✓ https://example.com/admin - Status: 401 (567 bytes)
+✓ https://example.com/api - Status: 200 (8901 bytes)
+...
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ URL Scanning Summary                    ┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+┃ Domain              │ example.com       ┃
+┃ Total URLs Checked  │ 100               ┃
+┃ Accessible URLs     │ 15                ┃
+┃ Status 200 (OK)     │ 8                 ┃
+┃ Status 3xx (Redirects) │ 3             ┃
+┃ Status 4xx (Auth/Forbidden) │ 4        ┃
+┃ Scan Duration       │ 12.45 seconds    ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+## Security Note
+
+⚠️ **This tool is for authorized security testing only.** Only use this tool on domains you own or have explicit permission to test. Unauthorized scanning and reconnaissance may be illegal in your jurisdiction.
+
+## Requirements
+
+- Python 3.7+
+- See `requirements.txt` for Python package dependencies
+
+## License
+
+This tool is provided as-is for educational and authorized security testing purposes.
