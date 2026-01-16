@@ -21,9 +21,11 @@ A powerful domain mapping and reconnaissance tool that performs comprehensive an
 - **Content Analysis**: Reports content length and type for each accessible URL
 
 ### General Features
-- **Interactive Menu**: Choose between Domain Mapper or URL Scanner at startup
+- **Interactive Menu**: Choose between Domain Mapper, URL Scanner, change domain, or exit
+- **Interactive Loop**: After each scan, return to menu for multiple scans in one session
+- **Domain Management**: Change target domain from the menu without restarting
 - **Verbose Output**: Detailed progress bars and status messages
-- **JSON Export**: Save results to JSON file for further analysis
+- **Markdown Export**: Save results to Markdown (.md) file for documentation
 
 ## Installation
 
@@ -38,10 +40,14 @@ pip install -r requirements.txt
 
 ### Interactive Mode (Menu)
 
-When you run the tool, you'll see a menu to choose between:
+When you run the tool, you'll see a menu with the following options:
 
 1. **Domain Mapper** - Comprehensive domain reconnaissance
 2. **URL Scanner** - Scan for accessible URLs in the root domain
+3. **Change Domain** - Change the target domain
+4. **Exit** - Exit the tool
+
+After each scan completes, you'll return to the menu automatically, allowing you to run multiple scans or change domains without restarting the tool.
 
 ```bash
 python domain_mapper.py example.com
@@ -121,9 +127,10 @@ The tool provides:
 Select an option:
   1 - Run Domain Mapper (DNS, Subdomains, Ports, SSL, etc.)
   2 - Scan for Accessible URLs in Root Domain
-  3 - Exit
+  3 - Change Domain
+  4 - Exit
 
-Enter your choice (1-3):
+Enter your choice (1-4):
 ```
 
 ### Domain Mapper Output
