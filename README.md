@@ -21,6 +21,7 @@ A powerful domain mapping and reconnaissance tool that performs comprehensive an
 - **Content Analysis**: Reports content length and type for each accessible URL
 
 ### General Features
+- **GUI**: Graphical interface (`domain_mapper_gui.py`) for running scans with a target, mode, and optional file save
 - **Interactive Menu**: Choose between Domain Mapper, URL Scanner, change domain, or exit
 - **Interactive Loop**: After each scan, return to menu for multiple scans in one session
 - **Domain Management**: Change target domain from the menu without restarting
@@ -37,6 +38,22 @@ pip install -r requirements.txt
 ```
 
 ## Usage
+
+### GUI
+
+Launch the graphical interface (no extra dependencies; uses built-in Tkinter):
+
+```bash
+python domain_mapper_gui.py
+```
+
+- **Domain**: Enter the target domain (e.g. `example.com`).
+- **Mode**: Choose **Domain Mapper** (full recon) or **URL Scanner** (directory/path scan).
+- **Threads**: Number of threads (default 50).
+- **Save to file**: Optional path to save the report as Markdown (e.g. `results.md`).
+- **Run scan**: Starts the scan in the background; the report appears in the text area when finished.
+
+Scans run in a background thread so the window stays responsive. Use the GUI on Windows, macOS, or Linux (with a Tk-capable Python install).
 
 ### Interactive Mode (Menu)
 

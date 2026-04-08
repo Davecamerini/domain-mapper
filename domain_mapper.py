@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 import json
 import sys
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any, Tuple, Callable
 from urllib.parse import urlparse
 import time
 from rich.console import Console
@@ -29,10 +29,11 @@ from rich.text import Text
 import re
 
 class DomainMapper:
-    def __init__(self, domain: str, verbose: bool = True, threads: int = 50):
+    def __init__(self, domain: str, verbose: bool = True, threads: int = 50, progress_callback: Optional[Callable[[str], None]] = None):
         self.domain = domain.strip().lower()
         self.verbose = verbose
         self.threads = threads
+        self.progress_callback = progress_callback
         self.console = Console()
         self.results = {
             'domain': self.domain,
@@ -171,6 +172,30 @@ class DomainMapper:
         
         self.results['dns_records'] = dns_results
         return dns_results
+
+    @staticmethod
+    def _format_dns_record(record_type: str, record: Any) -> str:
+        """Format a single DNS record for human-readable display."""
+        if isinstance(record, dict):
+            if record_type == 'MX':
+                return f"{record.get('priority', '')}  {record.get('exchange', '')}".strip()
+            if record_type == 'SOA':
+                return (
+                    f"mname: {record.get('mname', '')}, rname: {record.get('rname', '')}, "
+                    f"serial: {record.get('serial', '')}, refresh: {record.get('refresh', '')}, "
+                    f"retry: {record.get('retry', '')}, expire: {record.get('expire', '')}, "
+                    f"minimum: {record.get('minimum', '')}"
+                )
+            if record_type == 'SRV':
+                return (
+                    f"{record.get('priority', '')} {record.get('weight', '')} "
+                    f"{record.get('port', '')}  {record.get('target', '')}"
+                ).strip()
+            return json.dumps(record)
+        s = str(record).strip()
+        if s.startswith('"') and s.endswith('"') and len(s) >= 2:
+            s = s[1:-1]
+        return s
 
     def enumerate_subdomains(self) -> List[str]:
         """Enumerate subdomains using wordlist"""
@@ -511,6 +536,18 @@ class DomainMapper:
         try:
             w = whois.whois(self.domain)
             
+            # Normalize name_servers to always be a list
+            name_servers = w.name_servers
+            if name_servers:
+                if isinstance(name_servers, str):
+                    # If it's a string, split by comma or newline and clean up
+                    name_servers = [ns.strip() for ns in re.split(r'[,\n]+', name_servers) if ns.strip()]
+                elif not isinstance(name_servers, list):
+                    # Convert other iterables to list
+                    name_servers = list(name_servers) if name_servers else []
+            else:
+                name_servers = []
+            
             whois_info = {
                 'domain_name': w.domain_name,
                 'registrar': w.registrar,
@@ -519,7 +556,7 @@ class DomainMapper:
                 'updated_date': str(w.updated_date) if w.updated_date else None,
                 'creation_date': str(w.creation_date) if w.creation_date else None,
                 'expiration_date': str(w.expiration_date) if w.expiration_date else None,
-                'name_servers': w.name_servers,
+                'name_servers': name_servers,
                 'status': w.status,
                 'emails': w.emails,
                 'dnssec': w.dnssec,
@@ -533,6 +570,9 @@ class DomainMapper:
                 self.success(f"Domain expires: {whois_info['expiration_date']}")
             if whois_info['registrar']:
                 self.info(f"Registrar: {whois_info['registrar']}")
+            if whois_info['status']:
+                status_display = whois_info['status'] if isinstance(whois_info['status'], str) else ', '.join(whois_info['status'])
+                self.info(f"Domain status: {status_display}")
             
             self.results['whois_info'] = whois_info
             return whois_info
@@ -540,6 +580,11 @@ class DomainMapper:
         except Exception as e:
             self.error(f"Error getting WHOIS info: {str(e)}")
             return {}
+
+    def _progress(self, message: str) -> None:
+        """Send a plain-text progress message to the callback (e.g. for GUI)."""
+        if self.progress_callback:
+            self.progress_callback(message)
 
     def map_domain(self) -> Dict[str, Any]:
         """Perform complete domain mapping"""
@@ -554,44 +599,63 @@ class DomainMapper:
         start_time = time.time()
         
         # 1. DNS Records
+        self._progress("DNS Enumeration...")
         self.get_dns_records()
+        self._progress("DNS Enumeration done")
         
         # 2. WHOIS
+        self._progress("WHOIS Information...")
         self.get_whois_info()
+        self._progress("WHOIS Information done")
         
         # 3. Subdomain Enumeration
+        self._progress("Subdomain Enumeration...")
         self.enumerate_subdomains()
+        n_sub = len(self.results['subdomains'])
+        self._progress(f"Subdomain Enumeration done ({n_sub} found)")
         
         # 4. Port Scanning (main domain)
+        self._progress(f"Port Scanning: {self.domain}...")
         self.port_scan()
+        n_ports = len(self.results['ports'].get(self.domain, {}).get('open_ports', []))
+        self._progress(f"Port Scanning: {self.domain} done ({n_ports} open)")
         
         # 5. SSL/TLS Certificate
+        self._progress("SSL/TLS Certificate Analysis...")
         try:
             self.get_ssl_info()
         except:
             pass
+        self._progress("SSL/TLS Certificate Analysis done")
         
         # 6. HTTP Headers
+        self._progress("HTTP Headers Analysis...")
         for protocol in ['https', 'http']:
             try:
                 self.get_http_headers(f"{protocol}://{self.domain}")
                 break
             except:
                 continue
+        self._progress("HTTP Headers Analysis done")
         
         # 7. Technology Stack Detection
+        self._progress("Technology Stack Detection...")
         for protocol in ['https', 'http']:
             try:
                 self.detect_technology_stack(f"{protocol}://{self.domain}")
                 break
             except:
                 continue
+        self._progress("Technology Stack Detection done")
         
         # 8. Port scan found subdomains
         if self.results['subdomains']:
+            self._progress("Scanning Subdomain Ports...")
             self.log("\n[bold cyan]Scanning Subdomain Ports[/bold cyan]")
             for subdomain in self.results['subdomains'][:5]:  # Limit to first 5
+                self._progress(f"  Port scan: {subdomain}...")
                 self.port_scan(subdomain)
+            self._progress("Scanning Subdomain Ports done")
         
         elapsed_time = time.time() - start_time
         
@@ -614,6 +678,10 @@ class DomainMapper:
         table.add_column("Value", style="green")
         
         table.add_row("Domain", self.domain)
+        domain_status = self.results.get('whois_info', {}).get('status')
+        if domain_status is not None:
+            status_str = domain_status if isinstance(domain_status, str) else ', '.join(domain_status)
+            table.add_row("Domain Status", status_str)
         table.add_row("Subdomains Found", str(summary.get('total_subdomains', 0)))
         table.add_row("IP Addresses", str(summary.get('total_ip_addresses', 0)))
         table.add_row("Open Ports", str(summary.get('total_open_ports', 0)))
@@ -638,6 +706,10 @@ class DomainMapper:
         output.append("SUMMARY")
         output.append("-" * 80)
         output.append(f"Domain: {self.domain}")
+        whois_status = self.results.get('whois_info', {}).get('status')
+        if whois_status is not None:
+            status_str = whois_status if isinstance(whois_status, str) else ', '.join(whois_status)
+            output.append(f"Domain Status: {status_str}")
         output.append(f"Subdomains Found: {summary.get('total_subdomains', 0)}")
         output.append(f"IP Addresses: {summary.get('total_ip_addresses', 0)}")
         output.append(f"Open Ports: {summary.get('total_open_ports', 0)}")
@@ -652,12 +724,8 @@ class DomainMapper:
             for record_type, records in dns_records.items():
                 if records:
                     output.append(f"\n{record_type} Records:")
-                    if isinstance(records[0], dict):
-                        for record in records:
-                            output.append(f"  - {json.dumps(record, indent=4)}")
-                    else:
-                        for record in records:
-                            output.append(f"  - {record}")
+                    for record in records:
+                        output.append(f"  - {self._format_dns_record(record_type, record)}")
             output.append("")
         
         # Subdomains
@@ -745,12 +813,24 @@ class DomainMapper:
             output.append("WHOIS INFORMATION")
             output.append("-" * 80)
             output.append(f"Domain: {whois_info.get('domain_name', 'N/A')}")
+            status = whois_info.get('status')
+            if status is not None:
+                status_str = status if isinstance(status, str) else ', '.join(status)
+                output.append(f"Domain Status: {status_str}")
             output.append(f"Registrar: {whois_info.get('registrar', 'N/A')}")
             output.append(f"Creation Date: {whois_info.get('creation_date', 'N/A')}")
             output.append(f"Expiration Date: {whois_info.get('expiration_date', 'N/A')}")
-            if whois_info.get('name_servers'):
+            name_servers = whois_info.get('name_servers')
+            if name_servers:
                 output.append("Name Servers:")
-                for ns in whois_info['name_servers']:
+                # Ensure name_servers is a list
+                if isinstance(name_servers, str):
+                    ns_list = [ns.strip() for ns in re.split(r'[,\n]+', name_servers) if ns.strip()]
+                elif isinstance(name_servers, list):
+                    ns_list = name_servers
+                else:
+                    ns_list = list(name_servers) if name_servers else []
+                for ns in ns_list:
                     output.append(f"  - {ns}")
             output.append("")
         
@@ -782,6 +862,10 @@ class DomainMapper:
         output.append("| Metric | Value |")
         output.append("|--------|-------|")
         output.append(f"| Domain | {self.domain} |")
+        whois_status = self.results.get('whois_info', {}).get('status')
+        if whois_status is not None:
+            status_str = whois_status if isinstance(whois_status, str) else ', '.join(whois_status)
+            output.append(f"| Domain Status | {status_str} |")
         output.append(f"| Subdomains Found | {summary.get('total_subdomains', 0)} |")
         output.append(f"| IP Addresses | {summary.get('total_ip_addresses', 0)} |")
         output.append(f"| Open Ports | {summary.get('total_open_ports', 0)} |")
@@ -797,13 +881,8 @@ class DomainMapper:
                 if records:
                     output.append(f"### {record_type} Records")
                     output.append("")
-                    if isinstance(records[0], dict):
-                        output.append("```json")
-                        output.append(json.dumps(records, indent=2))
-                        output.append("```")
-                    else:
-                        for record in records:
-                            output.append(f"- `{record}`")
+                    for record in records:
+                        output.append(f"- `{self._format_dns_record(record_type, record)}`")
                     output.append("")
         
         # Subdomains
@@ -897,13 +976,25 @@ class DomainMapper:
             output.append("## WHOIS Information")
             output.append("")
             output.append(f"- **Domain:** {whois_info.get('domain_name', 'N/A')}")
+            status = whois_info.get('status')
+            if status is not None:
+                status_str = status if isinstance(status, str) else ', '.join(status)
+                output.append(f"- **Domain Status:** {status_str}")
             output.append(f"- **Registrar:** {whois_info.get('registrar', 'N/A')}")
             output.append(f"- **Creation Date:** {whois_info.get('creation_date', 'N/A')}")
             output.append(f"- **Expiration Date:** {whois_info.get('expiration_date', 'N/A')}")
-            if whois_info.get('name_servers'):
+            name_servers = whois_info.get('name_servers')
+            if name_servers:
                 output.append("")
                 output.append("**Name Servers:**")
-                for ns in whois_info['name_servers']:
+                # Ensure name_servers is a list
+                if isinstance(name_servers, str):
+                    ns_list = [ns.strip() for ns in re.split(r'[,\n]+', name_servers) if ns.strip()]
+                elif isinstance(name_servers, list):
+                    ns_list = name_servers
+                else:
+                    ns_list = list(name_servers) if name_servers else []
+                for ns in ns_list:
                     output.append(f"- `{ns}`")
             output.append("")
         
@@ -931,10 +1022,11 @@ class DomainMapper:
 
 
 class URLScanner:
-    def __init__(self, domain: str, verbose: bool = True, threads: int = 50):
+    def __init__(self, domain: str, verbose: bool = True, threads: int = 50, progress_callback: Optional[Callable[[str], None]] = None):
         self.domain = domain.strip().lower()
         self.verbose = verbose
         self.threads = threads
+        self.progress_callback = progress_callback
         self.console = Console()
         self.base_urls = []
         self.accessible_urls = []
@@ -1060,6 +1152,11 @@ class URLScanner:
         except Exception as e:
             return None
 
+    def _progress(self, message: str) -> None:
+        """Send a plain-text progress message to the callback (e.g. for GUI)."""
+        if self.progress_callback:
+            self.progress_callback(message)
+
     def scan_urls(self) -> Dict[str, Any]:
         """Scan for accessible URLs in the root domain"""
         self.console.print(Panel.fit(
@@ -1072,6 +1169,7 @@ class URLScanner:
         ))
         
         start_time = time.time()
+        self._progress("Scanning for accessible URLs...")
         self.log("\n[bold cyan]Scanning for Accessible URLs[/bold cyan]")
         
         # Determine base URL (try HTTPS first, then HTTP)
@@ -1139,6 +1237,7 @@ class URLScanner:
             'total_checked': len(self.common_paths)
         }
         
+        self._progress(f"URL scan done ({len(accessible)} accessible)")
         return self.results
 
     def print_summary(self):
